@@ -1,0 +1,63 @@
+plugins {
+    id 'java'
+    id 'application'
+}
+
+group = 'com.example'
+version = '1.0-SNAPSHOT'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+repositories {
+    mavenCentral()
+}
+
+def flinkVersion = '2.2.0'
+def kafkaVersion = '4.1.1'
+
+dependencies {
+    // Flink Core (2.2.0)
+    implementation "org.apache.flink:flink-streaming-java:${flinkVersion}"
+    implementation "org.apache.flink:flink-clients:${flinkVersion}"
+
+    // 로컬 실행을 위한 런타임
+    implementation "org.apache.flink:flink-runtime-web:${flinkVersion}"
+
+    // Kafka 커넥터 (Flink 2.x용)
+    implementation "org.apache.flink:flink-connector-base:${flinkVersion}"
+    implementation "org.apache.flink:flink-connector-kafka:4.0.1-2.0"
+
+    // DataGenerator Source (Flink 2.x)
+    implementation "org.apache.flink:flink-connector-datagen:${flinkVersion}"
+
+    // Kafka 클라이언트 (Producer용)
+    implementation "org.apache.kafka:kafka-clients:${kafkaVersion}"
+
+    // JSON 처리
+    implementation "com.fasterxml.jackson.core:jackson-databind:2.15.2"
+    
+    // 로깅
+    implementation "org.slf4j:slf4j-api:2.0.9"
+    implementation "ch.qos.logback:logback-classic:1.4.11"
+
+    // Flink Metrics (Histogram 지원)
+    implementation "org.apache.flink:flink-metrics-dropwizard:${flinkVersion}"
+    implementation "io.dropwizard.metrics:metrics-core:4.2.19"
+}
+
+application {
+    mainClass = project.hasProperty('mainClass') ? project.mainClass : 'com.example.flink.LatencyTestJob'
+}
+
+jar {
+    manifest {
+        attributes 'Main-Class': 'com.example.flink.LatencyTestJob'
+    }
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}

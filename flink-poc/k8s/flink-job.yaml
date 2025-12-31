@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flink-latency-job
+  labels:
+    app: flink-latency-job
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: flink-latency-job
+  template:
+    metadata:
+      labels:
+        app: flink-latency-job
+    spec:
+      containers:
+        - name: flink-job
+          image: flink-latency-job:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8081
+              name: web-ui
+          env:
+            - name: BOOTSTRAP_SERVERS
+              value: "kafka:9092"  # K8s 내부 Kafka 서비스 이름
+            - name: INPUT_TOPIC
+              value: "flink-input"
+            - name: OUTPUT_TOPIC
+              value: "flink-output"
+            - name: PARALLELISM
+              value: "4"
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:+UseG1GC -XX:MaxGCPauseMillis=10 -Xms512m -Xmx2g"
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "500m"
+            limits:
+              memory: "2Gi"
+              cpu: "2000m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flink-latency-job
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8081
+      targetPort: 8081
+      name: web-ui
+  selector:
+    app: flink-latency-job

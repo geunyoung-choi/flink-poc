@@ -1,0 +1,74 @@
+services:
+  kafka:
+    image: apache/kafka:4.1.1
+    container_name: kafka-local
+    ports:
+      - "9092:9092"
+    environment:
+      # KRaft 설정 (Kafka 4.x - ZooKeeper 없음)
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,PLAINTEXT_INTERNAL://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,PLAINTEXT_INTERNAL://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT_INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
+      # 네트워크 안정성 설정
+      KAFKA_SOCKET_REQUEST_MAX_BYTES: "104857600"
+      KAFKA_REPLICA_SOCKET_TIMEOUT_MS: "30000"
+      KAFKA_CONTROLLER_SOCKET_TIMEOUT_MS: "30000"
+      # GC 최적화 (G1GC - 메모리 효율적)
+      KAFKA_HEAP_OPTS: "-Xmx768m -Xms768m"
+      KAFKA_JVM_PERFORMANCE_OPTS: "-XX:+UseG1GC -XX:MaxGCPauseMillis=20"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  flink-job:
+    image: flink-latency-job:latest
+    container_name: flink-job
+    ports:
+      - "8081:8081"
+    environment:
+      BOOTSTRAP_SERVERS: kafka:29092
+      INPUT_TOPIC: flink-input
+      OUTPUT_TOPIC: flink-output
+      PARALLELISM: "4"
+      JAVA_OPTS: "-Xmx1g -Xms512m -XX:+UseZGC -XX:+ZGenerational"
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  producer:
+    image: flink-latency-job:latest
+    container_name: kafka-producer
+    entrypoint: ["java", "-cp", "app.jar", "com.example.flink.KafkaProducer"]
+    environment:
+      BOOTSTRAP_SERVERS: kafka:29092
+      INPUT_TOPIC: flink-input
+      EVENTS_PER_SECOND: "10000"
+      DURATION_SECONDS: "20"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    profiles:
+      - producer
